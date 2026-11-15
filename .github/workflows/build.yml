@@ -56,9 +56,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-    outputs:
-      version: ${{ steps.determine_version.outputs.version }}
-      git_commit: ${{ steps.get_git_commit.outputs.short_sha }}
 
     steps:
       - name: Checkout code

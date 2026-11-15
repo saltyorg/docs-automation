@@ -1,0 +1,28 @@
+{
+    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+    "extends": [
+        "config:recommended",
+        ":semanticCommits",
+        ":separateMajorReleases",
+        ":ignoreUnstable",
+        "helpers:pinGitHubActionDigestsToSemver"
+    ],
+    "labels": [
+        "dependencies"
+    ],
+    "postUpdateOptions": [
+        "gomodTidy"
+    ],
+    "packageRules": [
+        {
+            "description": "Saltyorg actions are referenced by release tag",
+            "matchManagers": [
+                "github-actions"
+            ],
+            "matchPackageNames": [
+                "saltyorg/github-actions"
+            ],
+            "pinDigests": false
+        }
+    ]
+}

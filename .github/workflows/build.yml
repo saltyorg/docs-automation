@@ -11,10 +11,10 @@ on:
 permissions:
   contents: read
 
-# Superseded pull request runs are cancelled; pushed commits and release tags
-# always run to completion.
+# Superseded pull request runs are cancelled. Every other run has a group of
+# its own, so pushed commits and release tags never wait for or replace each other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

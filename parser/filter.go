@@ -49,8 +49,12 @@ func GenerateInstanceName(varName, roleName, instanceName string) string {
 	rolePrefix := roleName + "_role_"
 
 	if after, ok := strings.CutPrefix(varName, rolePrefix); ok {
-		suffix := after
-		return instanceName + "_" + suffix
+		// An instance's own paths_folder doesn't move its location, which reads
+		// only the role-level folder, so the role-level key is the override.
+		if after == "paths_folder" {
+			return varName
+		}
+		return instanceName + "_" + after
 	}
 
 	// Also handle variables like {role}_instances -> {instance}_instances doesn't make sense

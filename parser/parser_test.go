@@ -130,6 +130,9 @@ func TestGenerateInstanceName(t *testing.T) {
 		{"plex_role_docker_envs", "plex", "plex2", "plex2_docker_envs"},
 		{"plex_instances", "plex", "plex2", "plex_instances"}, // Should not change
 		{"plex_name", "plex", "plex2", "plex2_name"},
+		{"plex_role_paths_folder", "plex", "plex2", "plex_role_paths_folder"}, // Role-level only
+		{"plex_role_paths_location", "plex", "plex2", "plex2_paths_location"},
+		{"plex_role_db_paths_folder", "plex", "plex2", "plex2_db_paths_folder"},
 	}
 
 	for _, tt := range tests {

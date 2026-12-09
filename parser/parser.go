@@ -2,6 +2,7 @@ package parser
 
 import (
 	"bufio"
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -56,6 +57,11 @@ func (p *Parser) ParseFile(path string) (*RoleInfo, error) {
 		Sections:     make(map[string]*Section),
 		SectionOrder: []string{},
 		AllVariables: []Variable{},
+	}
+
+	meta, err := loadRoleMetadata(p.roleName, metadataPathFor(path))
+	if err != nil {
+		return nil, err
 	}
 
 	state := &ParserState{}
@@ -189,6 +195,12 @@ func (p *Parser) ParseFile(path string) (*RoleInfo, error) {
 			varName := matches[1]
 			varValue := matches[2]
 
+			if meta != nil {
+				if _, owned := meta.values[varName]; owned {
+					return nil, fmt.Errorf("%s:%d: %s is owned by %s and must not be defined in role defaults", path, lineNum, varName, MetadataFile)
+				}
+			}
+
 			// Skip variables in skipped sections (e.g., Paths)
 			if state.SkipSection {
 				state.PendingComment = ""
@@ -208,79 +220,89 @@ func (p *Parser) ParseFile(path string) (*RoleInfo, error) {
 			fullValue, valueLines, newLineNum := parseMultilineValue(lines, lineNum-1, varValue)
 			lineNum = newLineNum
 
-			// Determine comment to use
-			// Check for [NOGLOBAL] prefix - if present, don't apply global comment
-			hasNoGlobal := noGlobalPrefixRe.MatchString(state.PendingComment)
-			var comment string
-			if hasNoGlobal {
-				// [NOGLOBAL] marker: use only variable comment, exclude global
-				comment = noGlobalPrefixRe.ReplaceAllString(state.PendingComment, "")
-			} else if state.PendingComment != "" && state.GlobalComment != "" {
-				// Both exist: global first, then variable comment
-				comment = state.GlobalComment + "\n" + state.PendingComment
-			} else if state.PendingComment != "" {
-				// Only variable comment (no global available)
-				comment = state.PendingComment
-			} else if state.GlobalComment != "" {
-				// Only global comment (no variable comment)
-				comment = state.GlobalComment
-			}
-
-			variable := Variable{
+			addVariable(role, state, Variable{
 				Name:        varName,
 				RawValue:    fullValue,
 				Section:     state.CurrentSection,
 				Subsection:  state.CurrentSubsection,
-				Comment:     comment,
+				Comment:     variableComment(state),
 				IsMultiline: len(valueLines) > 1,
 				ValueLines:  valueLines,
 				LineNumber:  lineNum - len(valueLines),
-			}
-
-			// Add to role
-			role.AllVariables = append(role.AllVariables, variable)
-
-			// Add to appropriate section
-			if section, exists := role.Sections[state.CurrentSection]; exists {
-				if state.InSubsection && state.CurrentSubsection != "" {
-					if _, subExists := section.Subsections[state.CurrentSubsection]; !subExists {
-						section.SubsectionOrder = append(section.SubsectionOrder, state.CurrentSubsection)
-					}
-					section.Subsections[state.CurrentSubsection] = append(
-						section.Subsections[state.CurrentSubsection], variable)
-				} else {
-					section.Variables = append(section.Variables, variable)
-				}
-			}
-
-			// Check for instances variable
-			if strings.HasSuffix(varName, "_instances") {
-				role.HasInstances = true
-				role.InstancesVar = varName
-			}
-
-			// Check for _default/_custom pattern
-			if strings.HasSuffix(varName, "_default") || strings.HasSuffix(varName, "_custom") {
-				role.HasDefaultVars = true
-			}
-
-			// Check for SSO enabled by default
-			if strings.HasSuffix(varName, "_traefik_sso_middleware") {
-				if strings.Contains(fullValue, "traefik_default_sso_middleware") {
-					role.SSOEnabled = true
-				}
-			}
-
-			// Check for ThemePark variables
-			if strings.Contains(varName, "_themepark_") {
-				role.HasThemePark = true
-			}
-
-			state.PendingComment = ""
+			})
 		}
 	}
 
+	if meta != nil {
+		applyMetadata(role, meta)
+	}
+
 	return role, nil
+}
+
+// variableComment returns the comment for the next variable, combining the
+// pending and global comments as the [GLOBAL] and [NOGLOBAL] directives say.
+func variableComment(state *ParserState) string {
+	if noGlobalPrefixRe.MatchString(state.PendingComment) {
+		// [NOGLOBAL] marker: use only variable comment, exclude global
+		return noGlobalPrefixRe.ReplaceAllString(state.PendingComment, "")
+	}
+	if state.PendingComment != "" && state.GlobalComment != "" {
+		// Both exist: global first, then variable comment
+		return state.GlobalComment + "\n" + state.PendingComment
+	}
+	if state.PendingComment != "" {
+		return state.PendingComment
+	}
+	return state.GlobalComment
+}
+
+// addVariable records a variable in its section and updates the role's flags.
+func addVariable(role *RoleInfo, state *ParserState, variable Variable) {
+	role.AllVariables = append(role.AllVariables, variable)
+
+	if section, exists := role.Sections[state.CurrentSection]; exists {
+		if state.InSubsection && state.CurrentSubsection != "" {
+			if _, subExists := section.Subsections[state.CurrentSubsection]; !subExists {
+				section.SubsectionOrder = append(section.SubsectionOrder, state.CurrentSubsection)
+			}
+			section.Subsections[state.CurrentSubsection] = append(
+				section.Subsections[state.CurrentSubsection], variable)
+		} else {
+			section.Variables = append(section.Variables, variable)
+		}
+	}
+
+	setVariableFlags(role, variable)
+	state.PendingComment = ""
+}
+
+// setVariableFlags updates the role-level flags a variable implies.
+func setVariableFlags(role *RoleInfo, variable Variable) {
+	varName := variable.Name
+
+	// Check for instances variable
+	if strings.HasSuffix(varName, "_instances") {
+		role.HasInstances = true
+		role.InstancesVar = varName
+	}
+
+	// Check for _default/_custom pattern
+	if strings.HasSuffix(varName, "_default") || strings.HasSuffix(varName, "_custom") {
+		role.HasDefaultVars = true
+	}
+
+	// Check for SSO enabled by default
+	if strings.HasSuffix(varName, "_traefik_sso_middleware") {
+		if strings.Contains(variable.RawValue, "traefik_default_sso_middleware") {
+			role.SSOEnabled = true
+		}
+	}
+
+	// Check for ThemePark variables
+	if strings.Contains(varName, "_themepark_") {
+		role.HasThemePark = true
+	}
 }
 
 // isMetaSection returns true if the section name is a metadata section to skip.

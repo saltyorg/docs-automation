@@ -956,7 +956,8 @@ joined in order. Global text resets at a new section or subsection end.
 ### Automatic Visibility and Presentation
 
 - A variable ending in `_instances` enables role/instance toggle output and
-  supplies the instance list name.
+  supplies the instance list name. This includes `<role>_instances` from role
+  metadata.
 - When `<base>_default` or `<base>_custom` exists, the aggregate `<base>` is
   hidden. The generated docs warn authors to extend `_custom` rather than
   replacing `_default`.
@@ -966,6 +967,38 @@ joined in order. Global text resets at a new section or subsection end.
 - A role-defined Docker variable is shown in its role section. Docker options
   discovered from shared resources but absent from the role appear in
   Docker+ unless ignored or promoted into a configured group.
+
+### Role Metadata
+
+A role may have `roles/<role>/meta/saltbox_role.yml`, the role metadata
+described by Saltbox's `schema/saltbox_role.v1.md`. Saltbox's
+`saltbox_role_defaults` vars plugin turns it into variables that no
+`defaults/main.yml` defines: `<role>_name` or `<role>_instances`, and
+`<role>_role_paths_folder` and `<role>_role_paths_location`. `sb-docs`
+derives the same default values with the schema's fixed placeholder
+translations, without running Ansible, and renders every one of them:
+
+- `<role>_name` (single instance) or `<role>_instances` (multiple instances)
+  is the first variable of `Basics`, which becomes the first section. Only
+  `<role>_instances` is shown for a multi-instance role, because the instance
+  loop sets `<role>_name`.
+- `<role>_role_paths_folder` and `<role>_role_paths_location` form a `Paths`
+  section after `Basics`, double-quoted as Saltbox writes paths defaults. A
+  role whose metadata uses `paths.shared_with` keeps its data in the other
+  role's folder, so its paths variables are not shown. In the instance view,
+  the folder keeps its role-level name: an instance's location reads only the
+  role-level folder.
+- A file without sections renders them first under `General`.
+- Old names in `renamed_from` are not rendered: they no longer have any
+  effect.
+
+A metadata file `sb-docs` can't read exactly fails that role's generation
+instead of rendering a guess, as it fails a Saltbox run: a `schema` other
+than `1`, an unknown field, `instances` without exactly one of `single` and
+`multi`, an instance name Docker would refuse, `paths` without both `folder`
+and `location` (or `shared_with` alone), a placeholder the field can't use, a
+`retired` field, and a `defaults/main.yml` definition of a variable the
+metadata owns.
 
 ### Global Override Discovery
 

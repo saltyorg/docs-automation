@@ -1,28 +1,143 @@
 {
-    "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-    "extends": [
-        "config:recommended",
-        ":semanticCommits",
-        ":separateMajorReleases",
-        ":ignoreUnstable",
-        "helpers:pinGitHubActionDigestsToSemver"
-    ],
-    "labels": [
-        "dependencies"
-    ],
-    "postUpdateOptions": [
-        "gomodTidy"
-    ],
-    "packageRules": [
-        {
-            "description": "Saltyorg actions are referenced by release tag",
-            "matchManagers": [
-                "github-actions"
-            ],
-            "matchPackageNames": [
-                "saltyorg/github-actions"
-            ],
-            "pinDigests": false
-        }
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    ":separateMajorReleases",
+    ":ignoreUnstable",
+    "helpers:pinGitHubActionDigestsToSemver"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "rebaseWhen": "conflicted",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "minimumReleaseAge": "0 days",
+    "addLabels": [
+      "security",
+      "vulnerability"
     ]
+  },
+  "packageRules": [
+    {
+      "description": "Tidy Go module files and rewrite import paths on major updates to satisfy CI",
+      "matchManagers": [
+        "gomod"
+      ],
+      "postUpdateOptions": [
+        "gomodTidy",
+        "gomodUpdateImportPaths"
+      ]
+    },
+    {
+      "description": "Automerge non-major updates once CI quality checks and jactionlint pass",
+      "matchUpdateTypes": [
+        "digest",
+        "pinDigest",
+        "patch",
+        "minor"
+      ],
+      "automerge": true,
+      "automergeType": "pr",
+      "automergeStrategy": "rebase",
+      "platformAutomerge": false,
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Bump the go directive in go.mod; CI installs the Go release it names",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "golang"
+      ],
+      "matchDepNames": [
+        "go"
+      ],
+      "rangeStrategy": "bump"
+    },
+    {
+      "description": "Go patch releases carry stdlib security fixes, so skip the release age wait",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "golang"
+      ],
+      "matchDepNames": [
+        "go"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "minimumReleaseAge": "0 days"
+    },
+    {
+      "description": "Batch non-major third-party GitHub Actions updates weekly; majors stay separate manual PRs",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "!saltyorg/github-actions"
+      ],
+      "matchUpdateTypes": [
+        "digest",
+        "pinDigest",
+        "patch",
+        "minor"
+      ],
+      "groupName": "CI tooling",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "description": "Batch non-major Renovate validator updates with CI tooling",
+      "matchPackageNames": [
+        "renovate"
+      ],
+      "matchUpdateTypes": [
+        "patch",
+        "minor"
+      ],
+      "groupName": "CI tooling",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
+      "description": "Digest pins keep the current release and have no release timestamp, so skip the release age wait",
+      "matchUpdateTypes": [
+        "pinDigest"
+      ],
+      "minimumReleaseAge": "0 days"
+    },
+    {
+      "description": "Saltyorg actions are referenced by published release tag and reviewed manually",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "saltyorg/github-actions"
+      ],
+      "pinDigests": false,
+      "automerge": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track the Renovate release that validates this config in CI",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/renovate-config\\.yml$/"
+      ],
+      "matchStrings": [
+        "RENOVATE_VERSION: (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "renovate",
+      "datasourceTemplate": "npm"
+    }
+  ]
 }
